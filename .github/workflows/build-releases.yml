@@ -1,0 +1,96 @@
+name: Build and Release Standalone Executables
+
+on:
+  release:
+    types: [published]
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag (e.g. v0.1.0) - leave empty if not publishing a release'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install System Dependencies (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1-mesa libgl1-mesa-glx libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shm0 libxcb-xfixes0 libxcb-xinerama0 libxcb-xinput0 libxcb-shape0
+
+      - name: Install Python Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller
+          pip install -e .
+
+      - name: Run PyInstaller Build
+        run: |
+          pyinstaller "Flutter Deployment Builder.spec" --noconfirm
+
+      - name: Package Windows Standalone Binary
+        if: matrix.os == 'windows-latest'
+        run: |
+          Move-Item -Path "dist/Flutter Deployment Builder.exe" -Destination "Flutter_Deployment_Builder_Windows.exe"
+        shell: pwsh
+
+      - name: Package macOS App Bundle
+        if: matrix.os == 'macos-latest'
+        run: |
+          cd dist
+          zip -r ../Flutter_Deployment_Builder_macOS.zip "Flutter Deployment Builder.app"
+        shell: bash
+
+      - name: Package Linux Standalone Binary
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          tar -czf Flutter_Deployment_Builder_Linux.tar.gz -C dist "Flutter Deployment Builder"
+        shell: bash
+
+      - name: Upload Build Artifacts to Workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}-build
+          path: |
+            Flutter_Deployment_Builder_Windows.exe
+            Flutter_Deployment_Builder_macOS.zip
+            Flutter_Deployment_Builder_Linux.tar.gz
+          if-no-files-found: ignore
+          retention-days: 5
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.event.inputs.version != '')
+        with:
+          files: |
+            Flutter_Deployment_Builder_Windows.exe
+            Flutter_Deployment_Builder_macOS.zip
+            Flutter_Deployment_Builder_Linux.tar.gz
+          tag_name: ${{ github.event.inputs.version || github.ref_name }}
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

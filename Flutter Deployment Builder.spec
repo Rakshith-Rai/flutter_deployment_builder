@@ -2,7 +2,7 @@
 
 
 a = Analysis(
-    ['src\\fdb\\__main__.py'],
+    ['src/fdb/__main__.py'],
     pathex=[],
     binaries=[],
     datas=[('src/fdb/ui/app_icon.png', 'fdb/ui')],
@@ -35,5 +35,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['src\\fdb\\ui\\app_icon.ico'],
+    icon=['src/fdb/ui/app_icon.ico'],
 )
